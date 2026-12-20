@@ -1,12 +1,14 @@
 import React, { Component } from 'react';
 import cloneDeep from 'lodash.clonedeep';
 import { Grid } from '@mui/material';
+import { ThemeProvider } from '@mui/material/styles';
 import { withStyles } from '@mui/styles';
 import ColorRow from './components/ColorRow';
 import PortraitMode from './components/PortraitMode';
 import StrikesRow from './components/StrikesRow';
 import { EndGameDialog, ResetDialog, HistoryDialog, SettingsDialog } from './components/dialogs';
 import { loadSettings, saveSettings } from './settings';
+import { buildTheme } from './colors';
 import MemeDisplay from './components/MemeDisplay';
 import sixSevenSound from './assets/six-seven.wav';
 
@@ -115,7 +117,8 @@ class QuixxScoreCard extends Component {
     if (savedState) {
       savedState = JSON.parse(savedState);
       localStorage.removeItem('QwixxState');
-      this.setState(savedState);
+      // Settings live in their own storage key; never let a saved game overwrite them.
+      this.setState({ ...savedState, settings: loadSettings() });
     }
     
     // save the state if the user navagates away or refreshes
@@ -285,6 +288,16 @@ class QuixxScoreCard extends Component {
     this.setState(cloneDeep(blankState));
   }
 
+  /** Theme with the user's custom row colors, rebuilt only when they change. */
+  getTheme = (rowColors) => {
+    const key = JSON.stringify(rowColors || {});
+    if (this.themeKey !== key) {
+      this.themeKey = key;
+      this.theme = buildTheme(rowColors);
+    }
+    return this.theme;
+  };
+
   handleSettingsChange = (settings) => {
     this.setState({ settings });
     saveSettings(settings);
@@ -392,6 +405,7 @@ class QuixxScoreCard extends Component {
     };
 
     return (
+      <ThemeProvider theme={this.getTheme(settings.rowColors)}>
       <Grid
         className={classes.game}
         container
@@ -474,6 +488,7 @@ class QuixxScoreCard extends Component {
           onDeleteHistory={this.handleDelete}
         />
       </Grid>
+      </ThemeProvider>
     );
   }
 }

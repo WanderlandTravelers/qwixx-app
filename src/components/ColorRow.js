@@ -38,7 +38,7 @@ const useStyles = (color) => makeStyles((theme) => {
     },
     liveNumber: {
       backgroundColor: theme.palette[color].light,
-      color: theme.palette[color].main,
+      color: theme.palette[color].text || theme.palette[color].main,
     },
     disabledNumber: {
       backgroundColor: 'transparent',

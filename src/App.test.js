@@ -195,4 +195,32 @@ describe('App', () => {
       expect(screen.getByTestId('red-6')).toBeChecked();
     });
   });
+  describe('Row colors', () => {
+    beforeEach(() => {
+      mockMatchMedia(false);
+      localStorage.clear();
+    });
+
+    test('a custom color from Settings is saved and applied to the board live', () => {
+      renderWithTheme(<App />);
+      const square = screen.getByTestId('red-0');
+      const before = window.getComputedStyle(square).backgroundColor;
+
+      fireEvent.click(screen.getByTestId('SettingsIcon'));
+      fireEvent.change(screen.getByTestId('color-hex-red'), { target: { value: '#000080' } });
+
+      const saved = JSON.parse(localStorage.getItem('QwixxSettings'));
+      expect(saved.rowColors.red).toBe('#000080');
+      const after = window.getComputedStyle(screen.getByTestId('red-0')).backgroundColor;
+      expect(after).not.toBe(before);
+    });
+
+    test('an invalid color is not saved', () => {
+      renderWithTheme(<App />);
+      fireEvent.click(screen.getByTestId('SettingsIcon'));
+      fireEvent.change(screen.getByTestId('color-hex-red'), { target: { value: 'zzz' } });
+      const saved = JSON.parse(localStorage.getItem('QwixxSettings') || 'null');
+      expect(saved && saved.rowColors && saved.rowColors.red).toBeFalsy();
+    });
+  });
 });
