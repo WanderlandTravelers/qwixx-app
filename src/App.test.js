@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import App from './App';
 import { ThemeProvider } from '@mui/material/styles';
@@ -54,7 +54,7 @@ describe('App', () => {
     renderWithTheme(<App />);
     expect(screen.queryByText(/Please Rotate Your Device/i)).not.toBeInTheDocument();
   });
-
+  
   test('does not render PortraitMode on initial load if orientation corrects itself', async () => {
     let isPortrait = true;
     mockMatchMedia(() => isPortrait);
@@ -94,6 +94,105 @@ describe('App', () => {
 
     await waitFor(() => {
       expect(screen.queryByText(/Please Rotate Your Device/i)).not.toBeInTheDocument();
+    });
+  });
+
+  describe('6-7 Rule', () => {
+    let now;
+    const advance = (ms) => {
+      now += ms;
+      jest.advanceTimersByTime(ms);
+    };
+
+    beforeEach(() => {
+      mockMatchMedia(false); // Ensure landscape mode for these tests
+      jest.useFakeTimers();
+      // Jest 24 fake timers don't mock Date.now, so drive it alongside the timers
+      now = 1000000;
+      jest.spyOn(Date, 'now').mockImplementation(() => now);
+      window.HTMLMediaElement.prototype.play = jest.fn(() => Promise.resolve());
+      localStorage.clear();
+    });
+
+    afterEach(() => {
+      jest.restoreAllMocks();
+      jest.useRealTimers();
+    });
+
+    test('should not auto-check 8 if the 6-7 rule is disabled', () => {
+      renderWithTheme(<App />);
+      // First, disable the rule
+      fireEvent.click(screen.getByTestId('SettingsIcon')); // Assuming you add a test-id to your settings icon
+      fireEvent.click(screen.getByLabelText(/Enable "6-7" Rule/i));
+      fireEvent.click(screen.getByText(/Close/i));
+
+      // Click 6 and 7 in the red row
+      fireEvent.click(screen.getByTestId('red-4')); // 6
+      fireEvent.click(screen.getByTestId('red-5')); // 7
+
+      // The 8 should not be checked
+      expect(screen.getByTestId('red-6')).not.toBeChecked();
+    });
+
+    test('should auto-check 8 when 6 and 7 are clicked consecutively', () => {
+      renderWithTheme(<App />);
+      // Ensure the rule is enabled by default
+
+      // Click 6 and 7 in the red row
+      fireEvent.click(screen.getByTestId('red-4')); // 6
+      advance(500); // less than 2 seconds
+      fireEvent.click(screen.getByTestId('red-5')); // 7
+
+      // The 8 should be checked
+      expect(screen.getByTestId('red-6')).toBeChecked();
+    });
+
+    test('should show the meme when the 6-7 rule is triggered', async () => {
+      renderWithTheme(<App />);
+
+      fireEvent.click(screen.getByTestId('red-4')); // 6
+      advance(500);
+      fireEvent.click(screen.getByTestId('red-5')); // 7
+
+      expect(await screen.findByRole('img', { name: /6-7 Meme/i })).toBeInTheDocument();
+    });
+
+    test('should auto-check 8 in descending rows (green)', () => {
+      renderWithTheme(<App />);
+
+      // Green counts down (12..2), so 7 (index 5) comes before 6 (index 6)
+      fireEvent.click(screen.getByTestId('green-5')); // 7
+      advance(500);
+      fireEvent.click(screen.getByTestId('green-6')); // 6
+
+      expect(screen.getByTestId('green-4')).toBeChecked();
+    });
+
+    test('should not trigger the rule if clicks are too far apart', () => {
+      renderWithTheme(<App />);
+
+      fireEvent.click(screen.getByTestId('red-4')); // 6
+      advance(2500); // More than 2 seconds
+      fireEvent.click(screen.getByTestId('red-5')); // 7
+
+      expect(screen.getByTestId('red-6')).not.toBeChecked();
+    });
+
+    test('should not re-check 8 if it is already checked', () => {
+      renderWithTheme(<App />);
+
+      // First, manually check the 8
+      fireEvent.click(screen.getByTestId('red-6'));
+      expect(screen.getByTestId('red-6')).toBeChecked();
+
+      // Now, trigger the rule
+      fireEvent.click(screen.getByTestId('red-4')); // 6
+      advance(500);
+      fireEvent.click(screen.getByTestId('red-5')); // 7
+
+      // The 8 should remain checked, and no errors should occur.
+      // We can't directly test for "no error," but if the test passes, we're good.
+      expect(screen.getByTestId('red-6')).toBeChecked();
     });
   });
 });

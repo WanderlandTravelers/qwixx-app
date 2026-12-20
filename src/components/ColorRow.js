@@ -143,6 +143,9 @@ export default function ColorRow(props) {
                   key={color + i}
                   className={clsx(classes.height100, classes.number, classes.square, disabled[i] && !selected ? classes.disabledNumber : classes.liveNumber)}
                   onClick={() => onClick(color, i)}
+                  data-testid={`${color}-${i}`}
+                  role="checkbox"
+                  aria-checked={selected}
                 >
                   <div className={clsx(classes.numberContent, classes.verticallyCenter, disabled[i] && !selected && classes.disabledNumberContent)}>
                     {selected
@@ -159,6 +162,9 @@ export default function ColorRow(props) {
                   key={color + i}
                   className={clsx(classes.height100, classes.number, classes.square, disabled[i] && !selected ? classes.disabledNumber : classes.liveNumber)}
                   onClick={() => onClick(color, i, isLock)}
+                  data-testid={`${color}-${i}`}
+                  role="checkbox"
+                  aria-checked={selected}
                 >
                   <div className={clsx(
                     classes.numberContent,
