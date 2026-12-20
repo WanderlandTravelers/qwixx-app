@@ -115,10 +115,17 @@ export default function ColorRow(props) {
     row,
     className,
     readOnly = false,
+    dieRemoved = false,
   } = props;
   const [marks, disabled] = row;
   const classes = useStyles(color)();
-  const fiveXLocked = marks.filter(value => value).length < 5;
+  // The row is locked when the lock is marked or this color's die is out of the game
+  // (whoever locked it). Real X's never include the lock slot (index 11).
+  const isLocked = !!marks[marks.length - 1] || !!dieRemoved;
+  const realXs = marks.slice(0, marks.length - 1).filter(value => value).length;
+  // The last number is crossed out once the row is locked. Otherwise it stays
+  // un-struck while it is only waiting for 5 X's.
+  const strikeLastNumber = isLocked || realXs >= 5;
   const capitalizedColor = color.charAt(0).toUpperCase() + color.slice(1);
   // Read-only (history view): squares ignore taps and show no pointer cursor.
   const handleClick = (...args) => {
@@ -181,7 +188,7 @@ export default function ColorRow(props) {
                   <div className={clsx(
                     classes.numberContent,
                     classes.verticallyCenter,
-                    !fiveXLocked && disabled[i] && !selected && classes.disabledNumberContent)}>
+                    strikeLastNumber && disabled[i] && !selected && classes.disabledNumberContent)}>
                     {selected
                       ? isLock
                         ? <LockIcon className={classes.lock} />

@@ -6,10 +6,10 @@ const noop = () => {};
 
 /** The four color rows in card order; green and blue count down (12..2). */
 export const CARD_ROWS = [
-  { color: 'red', reverse: false },
-  { color: 'yellow', reverse: false },
-  { color: 'green', reverse: true },
-  { color: 'blue', reverse: true },
+  { color: 'red', reverse: false, die: 2 },
+  { color: 'yellow', reverse: false, die: 3 },
+  { color: 'green', reverse: true, die: 4 },
+  { color: 'blue', reverse: true, die: 5 },
 ];
 
 /** Total score of a card: the four rows minus the strike penalties. */
@@ -61,11 +61,12 @@ export default function ScoreCard(props) {
     moves = [],
     strikes = new Array(4).fill(false),
     strikesScore = 0,
+    disabledDice = [],
   } = card;
 
   return (
     <>
-      {CARD_ROWS.map(({ color, reverse }) => (
+      {CARD_ROWS.map(({ color, reverse, die }) => (
         <ColorRow
           key={color}
           className={rowClassName}
@@ -75,6 +76,7 @@ export default function ScoreCard(props) {
           color={color}
           reverse={reverse}
           row={card[color]}
+          dieRemoved={!!disabledDice[die]}
         />
       ))}
       <StrikesRow
