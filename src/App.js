@@ -3,10 +3,9 @@ import cloneDeep from 'lodash.clonedeep';
 import { Grid } from '@mui/material';
 import { ThemeProvider } from '@mui/material/styles';
 import { withStyles } from '@mui/styles';
-import ColorRow from './components/ColorRow';
 import PortraitMode from './components/PortraitMode';
-import StrikesRow from './components/StrikesRow';
-import { EndGameDialog, ResetDialog, HistoryDialog, SettingsDialog } from './components/dialogs';
+import ScoreCard, { cardTotal } from './components/ScoreCard';
+import { EndGameDialog, ResetDialog, HistoryDialog, HistoryViewDialog, SettingsDialog } from './components/dialogs';
 import { loadSettings, saveSettings } from './settings';
 import { buildTheme, buildDialogTheme } from './colors';
 import MemeDisplay from './components/MemeDisplay';
@@ -74,6 +73,8 @@ class QuixxScoreCard extends Component {
     lastClick: null,
     showMeme: false,
     isPortrait: false, // Assume landscape initially to prevent flash
+    // History entry shown in the read-only view (a parsed copy, never written back)
+    viewedGame: null,
   };
 
   componentDidMount() {
@@ -118,13 +119,13 @@ class QuixxScoreCard extends Component {
       savedState = JSON.parse(savedState);
       localStorage.removeItem('QwixxState');
       // Settings live in their own storage key; never let a saved game overwrite them.
-      this.setState({ ...savedState, settings: loadSettings() });
+      this.setState({ ...savedState, settings: loadSettings(), viewedGame: null });
     }
     
     // save the state if the user navagates away or refreshes
     window.addEventListener('pagehide', () => {
       console.log('saving state');
-      localStorage.setItem('QwixxState', JSON.stringify(this.state));
+      localStorage.setItem('QwixxState', JSON.stringify({ ...this.state, viewedGame: null }));
     });
   }
 
@@ -322,9 +323,13 @@ class QuixxScoreCard extends Component {
     }
   }
 
+  /**
+   * Opens the read-only view of a past game.
+   * @param {Number} i Index in the history as shown (newest first)
+   */
   handleView = (i) => {
-    // TODO: Show the game state from the history
-    window.alert("Stay tuned for this feature!");
+    const history = this.getQwixxHistory().reverse();
+    this.setState({ viewedGame: history[i] || null });
   }
 
   getQwixxHistory = () => JSON.parse(localStorage.getItem('QuixxHistory') || '[]');
@@ -366,15 +371,9 @@ class QuixxScoreCard extends Component {
     // const fullScreen = useMediaQuery(theme.breakpoints.down('sm'));
     const {
       isPortrait,
-      red,
-      yellow,
-      green,
-      blue,
       blueScore = 0,
       greenScore = 0,
       redScore = 0,
-      moves,
-      strikes,
       strikesScore = 0,
       yellowScore = 0,
       endGameDialogOpen,
@@ -383,13 +382,14 @@ class QuixxScoreCard extends Component {
       settingsDialogOpen,
       settings,
       showMeme,
+      viewedGame,
     } = this.state;
 
     if (isPortrait) {
       return <PortraitMode />;
     }
 
-    const getTotalScore = () => redScore + yellowScore + greenScore + blueScore - strikesScore;
+    const getTotalScore = () => cardTotal({ redScore, yellowScore, greenScore, blueScore, strikesScore });
   
     const handleLoss = (e) => handleRecordScore(e, false);
     const handleWin = (e) => handleRecordScore(e, true);
@@ -405,7 +405,7 @@ class QuixxScoreCard extends Component {
         'date': (new Date()).toISOString(),
         'score': getTotalScore(),
         'won': won,
-        'state': cloneDeep(this.state),
+        'state': cloneDeep({ ...this.state, viewedGame: null }),
       });
       this.setQwixxHistory(scores);
       this.handleReset();
@@ -420,48 +420,16 @@ class QuixxScoreCard extends Component {
         justifyContent="center"
         alignItems="center"
       >
-        <ColorRow
-          className={classes.row}
+        <ScoreCard
+          card={this.state}
+          rowClassName={classes.row}
           onClick={this.handleClick}
-          score={redScore}
-          color='red'
-          row={red}
-        />
-        <ColorRow
-          className={classes.row}
-          onClick={this.handleClick}
-          score={yellowScore}
-          color='yellow'
-          row={yellow}
-        />
-        <ColorRow
-          className={classes.row}
-          onClick={this.handleClick}
-          score={greenScore}
-          color='green'
-          reverse
-          row={green}
-        />
-        <ColorRow
-          className={classes.row}
-          onClick={this.handleClick}
-          score={blueScore}
-          color='blue'
-          reverse
-          row={blue}
-        />
-        <StrikesRow
-          className={classes.row}
-          moves={moves}
-          strikes={strikes}
+          onClickStrikes={this.handleClickStrikes}
           onClickUndo={this.handleClickUndo}
           onEndGame={handleEndGame}
           onReset={() => this.setState({resetDialogOpen: true})}
           onHistory={() => this.setState({historyDialogOpen: true})}
           onSettings={() => this.setState({settingsDialogOpen: true})}
-          onClick={(i) => this.handleClickStrikes(i)}
-          totalScore={getTotalScore()}
-          strikesScore={-strikesScore}
         />
 
         <ThemeProvider theme={this.getDialogTheme(settings.rowColors)}>
@@ -494,6 +462,13 @@ class QuixxScoreCard extends Component {
           onClose={() => this.setState({historyDialogOpen: false})}
           onViewHistory={this.handleView}
           onDeleteHistory={this.handleDelete}
+        />
+
+        <HistoryViewDialog
+          open={!!viewedGame}
+          game={viewedGame}
+          boardTheme={this.getTheme(settings.rowColors)}
+          onClose={() => this.setState({viewedGame: null})}
         />
         </ThemeProvider>
       </Grid>

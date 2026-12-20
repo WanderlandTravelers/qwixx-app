@@ -95,6 +95,9 @@ const useStyles = makeStyles((theme) => {
     blackText: {
       color: 'black',
     },
+    readOnly: {
+      cursor: 'default',
+    },
   });
 });
 
@@ -110,7 +113,8 @@ function StrikesRow(props) {
     moves,
     strikes,
     strikesScore,
-    totalScore
+    totalScore,
+    readOnly = false,
   } = props;
   const classes = useStyles();
   const numbers = [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
@@ -131,40 +135,51 @@ function StrikesRow(props) {
           alignItems='center'
           className={classes.height100}
         >
-          <Grid item xs={1} key='0' className={classes.iconContainer}>
-            <FontAwesomeIcon icon={faCircleStop} className={clsx(classes.icon, classes.stop)} onClick={onEndGame} />
-          </Grid>
-          <Grid item xs={1} key='1' className={classes.iconContainer}>
-            <FontAwesomeIcon icon={faRedo} className={clsx(classes.icon, classes.reset)} onClick={onReset} />
-          </Grid>
-          <Grid item xs={1} key='2' className={classes.iconContainer}>
-            <FontAwesomeIcon icon={faTrophy} className={clsx(classes.icon, classes.history)} onClick={onHistory} />
-          </Grid>
-          <Grid item xs={1} key='settings' className={classes.iconContainer} data-testid="SettingsIcon" onClick={onSettings} aria-label="Settings">
-            <FontAwesomeIcon icon={faCog} className={clsx(classes.icon, classes.settings)} />
-          </Grid>
-          <Grid item xs={1} key='3' className={classes.movesContainer}>
-            <div onClick={onClickUndo} className={clsx(
-              classes.moves,
-              classes.verticallyCenter,
-              moves.length === 0
-                ? classes.movesEmpty
-                : classes[`moves${moves[0][0][0].toUpperCase() + moves[0][0].slice(1)}`]
-            )}>
-              {moves.length > 0
-                ? (['red', 'yellow'].includes(moves[0][0]) ? numbers : numbers.toReversed())[moves[0][1]]
-                : null}
-            </div>
-          </Grid>
+          {readOnly
+            // Keep the same columns so the strikes line up with the live card.
+            ? [0, 1, 2, 3, 4].map((k) => <Grid item xs={1} key={`blank-${k}`} />)
+            : (
+              <>
+                <Grid item xs={1} key='0' className={classes.iconContainer}>
+                  <FontAwesomeIcon icon={faCircleStop} className={clsx(classes.icon, classes.stop)} onClick={onEndGame} />
+                </Grid>
+                <Grid item xs={1} key='1' className={classes.iconContainer}>
+                  <FontAwesomeIcon icon={faRedo} className={clsx(classes.icon, classes.reset)} onClick={onReset} />
+                </Grid>
+                <Grid item xs={1} key='2' className={classes.iconContainer}>
+                  <FontAwesomeIcon icon={faTrophy} className={clsx(classes.icon, classes.history)} onClick={onHistory} />
+                </Grid>
+                <Grid item xs={1} key='settings' className={classes.iconContainer} data-testid="SettingsIcon" onClick={onSettings} aria-label="Settings">
+                  <FontAwesomeIcon icon={faCog} className={clsx(classes.icon, classes.settings)} />
+                </Grid>
+                <Grid item xs={1} key='3' className={classes.movesContainer}>
+                  <div onClick={onClickUndo} className={clsx(
+                    classes.moves,
+                    classes.verticallyCenter,
+                    moves.length === 0
+                      ? classes.movesEmpty
+                      : classes[`moves${moves[0][0][0].toUpperCase() + moves[0][0].slice(1)}`]
+                  )}>
+                    {moves.length > 0
+                      ? (['red', 'yellow'].includes(moves[0][0]) ? numbers : numbers.toReversed())[moves[0][1]]
+                      : null}
+                  </div>
+                </Grid>
+              </>
+            )}
           <Grid item xs={1} key='5'></Grid>
           <Grid item xs={1} key='6'></Grid>
           {strikes.map((strike, i) => (
             <Grid item xs
               key={`strike-${i}`}
-              onClick={() => onClick(i)}
+              onClick={readOnly ? undefined : () => onClick(i)}
               className={classes.strikeContainer}
+              data-testid={`strike-${i}`}
+              role="checkbox"
+              aria-checked={!!strike}
+              aria-readonly={readOnly || undefined}
             >
-              <div className={clsx(classes.verticallyCenter, classes.strike, !strike ? classes.strikeEmpty : null)}>
+              <div className={clsx(classes.verticallyCenter, classes.strike, !strike ? classes.strikeEmpty : null, readOnly && classes.readOnly)}>
                 X
               </div>
             </Grid>
@@ -176,7 +191,7 @@ function StrikesRow(props) {
               classes.blackText,
             )}
           >
-            <div className={clsx(classes.block, classes.verticallyCenter)}>{strikesScore}</div>
+            <div className={clsx(classes.block, classes.verticallyCenter, readOnly && classes.readOnly)} data-testid="strikes-score">{strikesScore}</div>
           </Grid>
         </Grid>
       </Grid>
@@ -195,7 +210,7 @@ function StrikesRow(props) {
               classes.blackText
             )}
           >
-            <div className={clsx(classes.block, classes.verticallyCenter)}>{totalScore}</div>
+            <div className={clsx(classes.block, classes.verticallyCenter, readOnly && classes.readOnly)} data-testid="total-score">{totalScore}</div>
           </Grid>
         </Grid>
       </Grid>

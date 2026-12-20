@@ -4,6 +4,7 @@ import '@testing-library/jest-dom';
 import App from './App';
 import { ThemeProvider } from '@mui/material/styles';
 import Theme from './Theme';
+import { olderGame, newerGame } from './testUtils/historyFixtures';
 
 const renderWithTheme = (ui) => {
   return render(<ThemeProvider theme={Theme}>{ui}</ThemeProvider>);
@@ -225,6 +226,67 @@ describe('App', () => {
       fireEvent.change(screen.getByTestId('color-hex-red'), { target: { value: 'zzz' } });
       const saved = JSON.parse(localStorage.getItem('QwixxSettings') || 'null');
       expect(saved && saved.rowColors && saved.rowColors.red).toBeFalsy();
+    });
+  });
+
+  describe('History view', () => {
+    let container;
+    const openHistory = () => {
+      fireEvent.click(container.querySelector('.fa-trophy'));
+    };
+
+    beforeEach(() => {
+      mockMatchMedia(false);
+      localStorage.clear();
+      // stored oldest first, shown newest first
+      localStorage.setItem('QuixxHistory', JSON.stringify([olderGame, newerGame]));
+      ({ container } = renderWithTheme(<App />));
+    });
+
+    test('View opens the right game (newest first) and closing returns to History', async () => {
+      openHistory();
+      const viewButtons = screen.getAllByLabelText('View game');
+      expect(viewButtons).toHaveLength(2);
+
+      fireEvent.click(viewButtons[1]); // second row = older game
+      const card = await screen.findByTestId('history-view-card');
+      expect(card).toBeInTheDocument();
+      expect(screen.getAllByTestId('total-score').pop()).toHaveTextContent(String(olderGame.score));
+      expect(screen.getByTestId('history-view-summary')).toHaveTextContent('Won');
+
+      fireEvent.click(screen.getByLabelText('Close game view'));
+      await waitFor(() => expect(screen.queryByTestId('history-view-card')).not.toBeInTheDocument());
+      expect(screen.getByText('History')).toBeInTheDocument();
+
+      fireEvent.click(screen.getAllByLabelText('View game')[0]); // newest game
+      await screen.findByTestId('history-view-card');
+      expect(screen.getByTestId('history-view-summary')).toHaveTextContent(`Total ${newerGame.score}`);
+      expect(screen.getByTestId('history-view-summary')).toHaveTextContent('Lost');
+    });
+
+    test('viewing a game does not touch the live board or saved history', async () => {
+      const before = localStorage.getItem('QuixxHistory');
+      openHistory();
+      fireEvent.click(screen.getAllByLabelText('View game')[0]);
+      const card = await screen.findByTestId('history-view-card');
+      // click squares inside the view
+      card.querySelectorAll('[role="checkbox"]').forEach((el) => fireEvent.click(el));
+      expect(localStorage.getItem('QuixxHistory')).toBe(before);
+      fireEvent.click(screen.getByLabelText('Close game view'));
+      fireEvent.click(screen.getByLabelText('Close'));
+      await waitFor(() => expect(screen.queryByText('History')).not.toBeInTheDocument());
+      // live board is still blank
+      ['red', 'yellow', 'green', 'blue'].forEach((color) => {
+        expect(screen.getByTestId(`${color}-0`)).toHaveAttribute('aria-checked', 'false');
+      });
+      expect(screen.getByTestId('total-score')).toHaveTextContent('0');
+    });
+
+    test('old entries without a card show a message', async () => {
+      localStorage.setItem('QuixxHistory', JSON.stringify([{ date: '2024-05-01T00:00:00.000Z', score: 30, won: false }]));
+      openHistory();
+      fireEvent.click(screen.getByLabelText('View game'));
+      expect(await screen.findByText('No card saved for this game')).toBeInTheDocument();
     });
   });
 });

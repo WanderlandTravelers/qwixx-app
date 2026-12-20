@@ -32,6 +32,9 @@ const useStyles = (color) => makeStyles((theme) => {
       marginLeft: theme.spacing(),
       padding: theme.spacing(),
     },
+    readOnly: {
+      cursor: 'default',
+    },
     numberContent: {
       textAlign: 'center',
       width: '100%',
@@ -111,11 +114,18 @@ export default function ColorRow(props) {
     reverse = false,
     row,
     className,
+    readOnly = false,
   } = props;
   const [marks, disabled] = row;
   const classes = useStyles(color)();
   const fiveXLocked = marks.filter(value => value).length < 5;
   const capitalizedColor = color.charAt(0).toUpperCase() + color.slice(1);
+  // Read-only (history view): squares ignore taps and show no pointer cursor.
+  const handleClick = (...args) => {
+    if (!readOnly) {
+      onClick(...args);
+    }
+  };
 
   return (
     <Grid
@@ -141,11 +151,12 @@ export default function ColorRow(props) {
                   item
                   xs
                   key={color + i}
-                  className={clsx(classes.height100, classes.number, classes.square, disabled[i] && !selected ? classes.disabledNumber : classes.liveNumber)}
-                  onClick={() => onClick(color, i)}
+                  className={clsx(classes.height100, classes.number, classes.square, disabled[i] && !selected ? classes.disabledNumber : classes.liveNumber, readOnly && classes.readOnly)}
+                  onClick={() => handleClick(color, i)}
                   data-testid={`${color}-${i}`}
                   role="checkbox"
                   aria-checked={selected}
+                  aria-readonly={readOnly || undefined}
                 >
                   <div className={clsx(classes.numberContent, classes.verticallyCenter, disabled[i] && !selected && classes.disabledNumberContent)}>
                     {selected
@@ -160,11 +171,12 @@ export default function ColorRow(props) {
                   item
                   xs
                   key={color + i}
-                  className={clsx(classes.height100, classes.number, classes.square, disabled[i] && !selected ? classes.disabledNumber : classes.liveNumber)}
-                  onClick={() => onClick(color, i, isLock)}
+                  className={clsx(classes.height100, classes.number, classes.square, disabled[i] && !selected ? classes.disabledNumber : classes.liveNumber, readOnly && classes.readOnly)}
+                  onClick={() => handleClick(color, i, isLock)}
                   data-testid={`${color}-${i}`}
                   role="checkbox"
                   aria-checked={selected}
+                  aria-readonly={readOnly || undefined}
                 >
                   <div className={clsx(
                     classes.numberContent,
@@ -190,8 +202,10 @@ export default function ColorRow(props) {
           classes.height100,
           classes.block,
           classes[`block${capitalizedColor}`],
-          classes.blackText
+          classes.blackText,
+          readOnly && classes.readOnly
         )}
+        data-testid={`${color}-score`}
       >
         <div className={clsx(classes.scoreContent, classes.verticallyCenter)}>{score}</div>
       </Grid>
