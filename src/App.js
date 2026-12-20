@@ -66,6 +66,48 @@ const blankState = {
   yellowScore: 0,
 }
 
+
+// The parts of the state that make up the game in progress. Dialogs, the
+// meme, the viewed history entry, orientation and settings are never saved.
+const GAME_KEYS = [
+  'moves', 'disabledDice', 'strikes', 'strikesScore',
+  'red', 'redScore', 'yellow', 'yellowScore',
+  'green', 'greenScore', 'blue', 'blueScore',
+];
+
+const pickGame = (state) => GAME_KEYS.reduce((game, key) => {
+  if (state[key] !== undefined) {
+    game[key] = state[key];
+  }
+  return game;
+}, {});
+
+/** The saved game, or null. Only game keys are taken from storage. */
+const loadGame = () => {
+  try {
+    const saved = JSON.parse(localStorage.getItem('QwixxState') || 'null');
+    return saved && typeof saved === 'object' ? pickGame(saved) : null;
+  } catch (e) {
+    return null;
+  }
+};
+
+const LAST = 10; // index of the last number (12 on red/yellow, 2 on green/blue)
+const LOCK = 11; // index of the lock
+
+/** Score and disabled squares for a row's marks. */
+const rowState = (marks) => {
+  // The lock only counts as a mark when the last number is crossed.
+  const numMarks = marks.filter(value => value).length - (marks[LOCK] && !marks[LAST] ? 1 : 0);
+  const lastMarked = marks.lastIndexOf(true);
+  const disabled = marks.map((element, i) => (i === LAST && numMarks < 5) || i < lastMarked);
+  // Last number crossed with its lock: keep it tappable so it can be undone.
+  if (marks[LAST] && marks[LOCK]) {
+    disabled[LAST] = false;
+  }
+  return { score: scoring[numMarks], disabled };
+};
+
 class QuixxScoreCard extends Component {
   state = {
     ...cloneDeep(blankState),
@@ -113,26 +155,49 @@ class QuixxScoreCard extends Component {
       clearTimeout(orientationCheckTimeout);
     };
 
-    // if there is a saved state, reload it
-    let savedState = localStorage.getItem('QwixxState');
+    // If there is a saved game, reload it. It is kept in storage (not removed)
+    // so a game survives the app being killed again before the next change.
+    const savedState = loadGame();
     if (savedState) {
-      savedState = JSON.parse(savedState);
-      localStorage.removeItem('QwixxState');
-      // Settings live in their own storage key; never let a saved game overwrite them.
-      this.setState({ ...savedState, settings: loadSettings(), viewedGame: null });
+      this.setState(savedState);
     }
-    
-    // save the state if the user navagates away or refreshes
-    window.addEventListener('pagehide', () => {
-      console.log('saving state');
-      localStorage.setItem('QwixxState', JSON.stringify({ ...this.state, viewedGame: null }));
-    });
+
+    // Save the game whenever the app is hidden or closed. Mobile browsers may
+    // kill a backgrounded app without firing pagehide, so visibilitychange
+    // (hidden) is the reliable one; componentDidUpdate also saves every change.
+    this.handlePageHide = () => this.saveGame(true);
+    this.handleVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') {
+        this.saveGame(true);
+      }
+    };
+    window.addEventListener('pagehide', this.handlePageHide);
+    document.addEventListener('visibilitychange', this.handleVisibilityChange);
+  }
+
+  componentDidUpdate() {
+    this.saveGame();
+  }
+
+  /** Writes the game (never dialogs or other transient UI) to storage when it changed. */
+  saveGame = (force = false) => {
+    const json = JSON.stringify(pickGame(this.state));
+    if (force || json !== this.lastSavedGame) {
+      this.lastSavedGame = json;
+      try {
+        localStorage.setItem('QwixxState', json);
+      } catch (e) {
+        console.error('Failed to save game:', e);
+      }
+    }
   }
 
   componentWillUnmount() {
     if (this.removeOrientationListener) {
       this.removeOrientationListener();
     }
+    window.removeEventListener('pagehide', this.handlePageHide);
+    document.removeEventListener('visibilitychange', this.handleVisibilityChange);
   }
   
   /**
@@ -141,18 +206,21 @@ class QuixxScoreCard extends Component {
    * @param {Number} index The index of the clicked square
    * @param {Boolean} isLock Whether or not the square clicked is a lock
   */
-  handleClick = (color, index, isLock) => {
+  handleClick = (color, index, isLock, isUndo = false) => {
     const { disabledDice, moves, settings, lastClick } = this.state;
     const now = Date.now();
-    let [marks, disabled] = this.state[color];
+    const [marks, disabled] = this.state[color];
     const isMarking = !marks[index];
+    const dieIndex = diceIndex[color];
 
-    // if disabled do nothing
-    if (disabled[index]) {
+    // if disabled do nothing. Undo may take back a mark left of a later one
+    // (the 6-7 rule's 8 on green/blue) unless the row is locked.
+    if (disabled[index] && !(isUndo && !isMarking && !marks[LOCK])) {
       return;
     }
 
-    // 6-7 rule check
+    // 6-7 rule check: decide now, apply after this square is marked
+    let autoEightIndex = null;
     if (settings.is67RuleEnabled && !isLock && isMarking) {
       const isAscending = ['red', 'yellow'].includes(color);
       const sixIndex = isAscending ? 4 : 6;
@@ -165,59 +233,67 @@ class QuixxScoreCard extends Component {
 
         if (lastClick.color === color && lastClick.index === otherIndex && timeDiff < 2000) {
           // Rule triggered!
-          this.trigger67Rule(color, eightIndex);
+          autoEightIndex = eightIndex;
         }
       }
     }
 
-    // Add the move to the undo history
-    if (!isLock)
-    {
-      if (moves.length > 0 && moves[0][0] === color && moves[0][1] === index) {
-        moves.shift();
-      } else {
+    // Undo history: a new mark goes on top; removing a mark (tap or undo)
+    // takes that mark out of the history so undo never puts it back.
+    if (!isLock) {
+      if (isMarking) {
         moves.unshift([color, index]);
+      } else {
+        const at = moves.findIndex(([c, i]) => c === color && i === index);
+        if (at !== -1) {
+          moves.splice(at, 1);
+        }
       }
     }
 
-    // Disable a dice if a lock is marked
-    // really means toggle the state of both lock and dice when they are in the state
-    // this must be done before marks is modified
-    if (isLock && (
-      (!marks[index] && !disabledDice[diceIndex[color]]) ||
-      (marks[index] && disabledDice[diceIndex[color]])
-    )) {
-      this.toggleDisabled(color);
+    // A lock tap toggles the lock and the die together when they agree
+    // (another player locked the row, or it is being unlocked).
+    if (isLock && marks[index] === disabledDice[dieIndex]) {
+      disabledDice[dieIndex] = !disabledDice[dieIndex];
     }
 
     // mark the square
     marks[index] = !marks[index];
 
-    // calculate new score
-    const numMarks = marks.filter(value => value).length - (marks[11] && !marks[10] ? 1 : 0);
-    const score = scoring[numMarks];
+    // Crossing the last number locks the row too (it can only be tapped once
+    // the row has 5 X's); taking it back unlocks the row again.
+    if (!isLock && index === LAST) {
+      marks[LOCK] = isMarking;
+      disabledDice[dieIndex] = isMarking;
+    }
 
-    // disable all before the index and enable all after
-    disabled = disabled.map((element, i) => {
-      // Check lock section first, then check the rest
-      return (i === marks.length - 2 && numMarks < 5) || i < marks.lastIndexOf(true);
-    });
+    this.updateRow(color, marks);
 
-    this.setState({
-      moves: moves,
-      [color]: [marks, disabled],
-      [`${color}Score`]: score,
-    });
+    if (autoEightIndex !== null) {
+      this.trigger67Rule(color, autoEightIndex);
+    }
 
     // If two rows have become locked, end the game
-    const { red, yellow, green, blue } = this.state;
-    if ((red[0].toReversed()[0] + yellow[0].toReversed()[0] + green[0].toReversed()[0] + blue[0].toReversed()[0]) > 1) {
+    const lockedRows = ['red', 'yellow', 'green', 'blue']
+      .filter((c) => this.state[c][0][LOCK]).length;
+    if (lockedRows > 1) {
       this.setState({endGameDialogOpen: true});
     }
 
     if (!isLock && isMarking) {
       this.setState({ lastClick: { color, index, timestamp: now } });
     }
+  }
+
+  /** Stores a row's marks with its recomputed score and disabled squares. */
+  updateRow = (color, marks) => {
+    const { score, disabled } = rowState(marks);
+    this.setState({
+      moves: this.state.moves,
+      disabledDice: this.state.disabledDice,
+      [color]: [marks, disabled],
+      [`${color}Score`]: score,
+    });
   }
 
   trigger67Rule = (color, eightIndex) => {
@@ -238,27 +314,22 @@ class QuixxScoreCard extends Component {
     this.handleAutoCheck(color, eightIndex);
   }
 
+  /** Marks the 8 for the 6-7 rule and puts it on top of the undo history. */
   handleAutoCheck = (color, index) => {
-    let [marks, disabled] = this.state[color];
-
+    const [marks] = this.state[color];
+    if (marks[index]) {
+      return;
+    }
     marks[index] = true;
-
-    const numMarks = marks.filter(value => value).length - (marks[11] && !marks[10] ? 1 : 0);
-    const score = scoring[numMarks];
-
-    disabled = disabled.map((element, i) => {
-      return (i === marks.length - 2 && numMarks < 5) || i < marks.lastIndexOf(true);
-    });
-
-    this.setState({
-      [color]: [marks, disabled],
-      [`${color}Score`]: score,
-    });
+    this.state.moves.unshift([color, index]);
+    this.updateRow(color, marks);
   }
 
   handleClickUndo = () => {
     const moves = this.state.moves;
-    this.handleClick(moves[0][0], moves[0][1], false);
+    if (moves.length > 0) {
+      this.handleClick(moves[0][0], moves[0][1], false, true);
+    }
   }
 
   /**
@@ -334,36 +405,6 @@ class QuixxScoreCard extends Component {
 
   getQwixxHistory = () => JSON.parse(localStorage.getItem('QuixxHistory') || '[]');
   setQwixxHistory = (history) => localStorage.setItem("QuixxHistory", JSON.stringify(history));
-
-  toggleDisabled = (color) => {
-    const { disabledDice } = this.state;
-    let [marks, disabled] = this.state[color];
-    const index = diceIndex[color];
-
-    // toggle the specified dice
-    disabledDice[index] = !disabledDice[index];
-
-    // disable or enable the entries of a row
-    if (disabledDice[index]) {
-      disabled = disabled.map(() => true);
-
-      // don't disable the lock if it is marked
-      if (marks[marks.length - 1]) {
-        disabled[disabled.length - 1] = false;
-      }
-    } else {
-      const numMarks = marks.filter(value => value).length;
-      disabled = disabled.map((element, i) => {
-        // Check lock section first, then check the rest
-        return (i >= marks.length - 2 && numMarks < 5) || i < marks.lastIndexOf(true);
-      });
-    }
-
-    this.setState({ 
-      disabledDice,
-      [color]: [marks, disabled],
-    });
-  }
 
   render() {
     const { classes } = this.props;

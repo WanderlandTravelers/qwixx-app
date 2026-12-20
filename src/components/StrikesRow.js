@@ -153,7 +153,7 @@ function StrikesRow(props) {
                   <FontAwesomeIcon icon={faCog} className={clsx(classes.icon, classes.settings)} />
                 </Grid>
                 <Grid item xs={1} key='3' className={classes.movesContainer}>
-                  <div onClick={onClickUndo} className={clsx(
+                  <div onClick={onClickUndo} data-testid="undo" className={clsx(
                     classes.moves,
                     classes.verticallyCenter,
                     moves.length === 0
@@ -161,7 +161,7 @@ function StrikesRow(props) {
                       : classes[`moves${moves[0][0][0].toUpperCase() + moves[0][0].slice(1)}`]
                   )}>
                     {moves.length > 0
-                      ? (['red', 'yellow'].includes(moves[0][0]) ? numbers : numbers.toReversed())[moves[0][1]]
+                      ? (['red', 'yellow'].includes(moves[0][0]) ? numbers : [...numbers].reverse())[moves[0][1]]
                       : null}
                   </div>
                 </Grid>
