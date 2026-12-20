@@ -106,7 +106,7 @@ export const rowPalette = (color, custom) => {
  * Builds the app theme, optionally with custom row colors.
  * @param {Object<string, string|null>} [rowColors]
  */
-export const buildTheme = (rowColors = {}) => {
+export const buildTheme = (rowColors = {}, baseFontSize = 28) => {
   const colors = rowColors || {};
   const palette = {
     grey: {
@@ -122,8 +122,17 @@ export const buildTheme = (rowColors = {}) => {
 
   return createTheme(adaptV4Theme({
     typography: {
-      fontSize: 28,
+      fontSize: baseFontSize,
     },
     palette,
   }));
 };
+
+/** Base font size for dialogs (the board uses 28, which is far too large for modals). */
+export const DIALOG_FONT_SIZE = 14;
+
+/**
+ * Theme for dialogs: same colors as the board, normal-sized text and buttons.
+ * @param {Object<string, string|null>} [rowColors]
+ */
+export const buildDialogTheme = (rowColors = {}) => buildTheme(rowColors, DIALOG_FONT_SIZE);

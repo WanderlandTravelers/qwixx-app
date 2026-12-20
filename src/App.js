@@ -8,7 +8,7 @@ import PortraitMode from './components/PortraitMode';
 import StrikesRow from './components/StrikesRow';
 import { EndGameDialog, ResetDialog, HistoryDialog, SettingsDialog } from './components/dialogs';
 import { loadSettings, saveSettings } from './settings';
-import { buildTheme } from './colors';
+import { buildTheme, buildDialogTheme } from './colors';
 import MemeDisplay from './components/MemeDisplay';
 import sixSevenSound from './assets/six-seven.wav';
 
@@ -294,8 +294,15 @@ class QuixxScoreCard extends Component {
     if (this.themeKey !== key) {
       this.themeKey = key;
       this.theme = buildTheme(rowColors);
+      this.dialogTheme = buildDialogTheme(rowColors);
     }
     return this.theme;
+  };
+
+  /** Same colors as the board theme, but normal-sized text for dialogs. */
+  getDialogTheme = (rowColors) => {
+    this.getTheme(rowColors);
+    return this.dialogTheme;
   };
 
   handleSettingsChange = (settings) => {
@@ -457,6 +464,7 @@ class QuixxScoreCard extends Component {
           strikesScore={-strikesScore}
         />
 
+        <ThemeProvider theme={this.getDialogTheme(settings.rowColors)}>
         <MemeDisplay open={showMeme} onClose={() => this.setState({ showMeme: false })} />
 
         <SettingsDialog
@@ -487,6 +495,7 @@ class QuixxScoreCard extends Component {
           onViewHistory={this.handleView}
           onDeleteHistory={this.handleDelete}
         />
+        </ThemeProvider>
       </Grid>
       </ThemeProvider>
     );

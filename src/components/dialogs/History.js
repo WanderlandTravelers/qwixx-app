@@ -1,13 +1,30 @@
 import React from 'react';
-import { Button, Dialog, DialogActions, DialogContent, DialogTitle, Paper, Table, TableContainer, TableHead, TableRow, TableBody, TableCell } from '@mui/material';
-import { DeleteForever, Visibility } from '@mui/icons-material';
-import { makeStyles } from '@mui/styles';
+import {
+  Box,
+  Dialog,
+  DialogContent,
+  IconButton,
+  Table,
+  TableBody,
+  TableCell,
+  TableContainer,
+  TableHead,
+  TableRow,
+  Typography,
+} from '@mui/material';
+import { Close, DeleteForever, Visibility } from '@mui/icons-material';
 
-const useStyles = makeStyles(() => {
-  return ({
-    table: {},
-  });
-});
+// The app theme uses a very large base font (28) for the score card.
+// The history dialog is shown full screen, usually on a phone in landscape,
+// so it uses compact sizes to fit many rows on screen.
+const compactCell = {
+  fontSize: 15,
+  lineHeight: 1.2,
+  py: 0.5,
+  px: 1,
+};
+
+const iconButtonSx = { p: 0.5 };
 
 export default function HistoryDialog(props) {
   const {
@@ -17,57 +34,80 @@ export default function HistoryDialog(props) {
     onDeleteHistory,
     qwixxHistory,
   } = props;
-  const classes = useStyles();
 
   const scores = qwixxHistory.map((item) => item.score);
   const wins = qwixxHistory.map((item) => item.won);
-  const averageScore = Math.round(scores.reduce((a, b) => a + b, 0) / scores.length);
-  const highScore = Math.max(...scores);
-  const winRate = Math.round(100 * wins.reduce((a, b) => a + b, 0) / wins.length);
+  const hasGames = scores.length > 0;
+  const averageScore = hasGames ? Math.round(scores.reduce((a, b) => a + b, 0) / scores.length) : 0;
+  const highScore = hasGames ? Math.max(...scores) : 0;
+  const winRate = hasGames ? Math.round(100 * wins.reduce((a, b) => a + b, 0) / wins.length) : 0;
 
   return (
     <Dialog
       fullScreen={true}
       open={open}
       onClose={onClose}
-      aria-labelledby="responsive-dialog-title"
+      aria-labelledby="history-dialog-title"
     >
-      <DialogTitle id="responsive-dialog-title">
-        History (Avg: {averageScore} | High: {highScore} | %Win: {winRate})
-      </DialogTitle>
-      <DialogContent>
-        <TableContainer component={Paper}>
-          <Table className={classes.table} aria-label="simple table">
+      <Box
+        sx={{
+          display: 'flex',
+          alignItems: 'center',
+          px: 2,
+          py: 0.5,
+          borderBottom: 1,
+          borderColor: 'divider',
+          flexShrink: 0,
+        }}
+      >
+        <Typography id="history-dialog-title" component="h2" sx={{ fontSize: 18, fontWeight: 'bold', mr: 2 }}>
+          History
+        </Typography>
+        <Typography sx={{ fontSize: 15, color: 'text.secondary', flexGrow: 1 }}>
+          {hasGames
+            ? `${scores.length} games · Avg ${averageScore} · High ${highScore} · Win ${winRate}%`
+            : 'No games yet'}
+        </Typography>
+        <IconButton aria-label="Close" onClick={onClose} sx={iconButtonSx}>
+          <Close />
+        </IconButton>
+      </Box>
+      <DialogContent sx={{ p: 0 }}>
+        <TableContainer>
+          <Table size="small" stickyHeader aria-label="game history">
             <TableHead>
               <TableRow>
-                <TableCell>Date</TableCell>
-                <TableCell align="right">Score</TableCell>
-                <TableCell align="right">Win?</TableCell>
-                <TableCell align="right">View</TableCell>
-                <TableCell align="right">Delete</TableCell>
+                <TableCell sx={{ ...compactCell, fontWeight: 'bold' }}>Date</TableCell>
+                <TableCell sx={{ ...compactCell, fontWeight: 'bold' }} align="right">Score</TableCell>
+                <TableCell sx={{ ...compactCell, fontWeight: 'bold' }} align="center">Win</TableCell>
+                <TableCell sx={{ ...compactCell, fontWeight: 'bold' }} align="center">View</TableCell>
+                <TableCell sx={{ ...compactCell, fontWeight: 'bold' }} align="center">Delete</TableCell>
               </TableRow>
             </TableHead>
             <TableBody>
               {qwixxHistory.map((row, i) => (
-                <TableRow key={i}>
-                  <TableCell component="th" scope="row">
-                    {new Date(row.date).toLocaleDateString()} {new Date(row.date).toLocaleTimeString()}
+                <TableRow key={i} hover>
+                  <TableCell sx={compactCell} component="th" scope="row">
+                    {new Date(row.date).toLocaleDateString()} {new Date(row.date).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}
                   </TableCell>
-                  <TableCell align="right">{row.score}</TableCell>
-                  <TableCell align="right">{row.won ? 'X' : ''}</TableCell>
-                  <TableCell align="right"><Visibility onClick={() => onViewHistory(i)} /></TableCell>
-                  <TableCell align="right"><DeleteForever onClick={() => onDeleteHistory(i)} /></TableCell>
+                  <TableCell sx={compactCell} align="right">{row.score}</TableCell>
+                  <TableCell sx={compactCell} align="center">{row.won ? '✓' : ''}</TableCell>
+                  <TableCell sx={compactCell} align="center">
+                    <IconButton aria-label="View game" size="small" sx={iconButtonSx} onClick={() => onViewHistory(i)}>
+                      <Visibility fontSize="small" />
+                    </IconButton>
+                  </TableCell>
+                  <TableCell sx={compactCell} align="center">
+                    <IconButton aria-label="Delete game" size="small" sx={iconButtonSx} onClick={() => onDeleteHistory(i)}>
+                      <DeleteForever fontSize="small" />
+                    </IconButton>
+                  </TableCell>
                 </TableRow>
               ))}
             </TableBody>
           </Table>
         </TableContainer>
       </DialogContent>
-      <DialogActions>
-        <Button autoFocus onClick={onClose} color="primary">
-          Close
-        </Button>
-      </DialogActions>
     </Dialog>
   );
 }
