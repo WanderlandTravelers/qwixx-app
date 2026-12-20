@@ -124,7 +124,7 @@ describe('App', () => {
       // First, disable the rule
       fireEvent.click(screen.getByTestId('SettingsIcon')); // Assuming you add a test-id to your settings icon
       fireEvent.click(screen.getByLabelText(/Enable "6-7" Rule/i));
-      fireEvent.click(screen.getByText(/Close/i));
+      fireEvent.click(screen.getByText('Save'));
 
       // Click 6 and 7 in the red row
       fireEvent.click(screen.getByTestId('red-4')); // 6
@@ -201,13 +201,17 @@ describe('App', () => {
       localStorage.clear();
     });
 
-    test('a custom color from Settings is saved and applied to the board live', () => {
+    test('a custom color from Settings is applied to the board when saved', () => {
       renderWithTheme(<App />);
       const square = screen.getByTestId('red-0');
       const before = window.getComputedStyle(square).backgroundColor;
 
       fireEvent.click(screen.getByTestId('SettingsIcon'));
       fireEvent.change(screen.getByTestId('color-hex-red'), { target: { value: '#000080' } });
+      // Nothing is applied until Save is tapped.
+      const unsaved = JSON.parse(localStorage.getItem('QwixxSettings') || 'null');
+      expect(unsaved && unsaved.rowColors && unsaved.rowColors.red).toBeFalsy();
+      fireEvent.click(screen.getByText('Save'));
 
       const saved = JSON.parse(localStorage.getItem('QwixxSettings'));
       expect(saved.rowColors.red).toBe('#000080');

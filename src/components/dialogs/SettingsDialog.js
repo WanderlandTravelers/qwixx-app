@@ -30,32 +30,41 @@ function RowColorField({ color, value, onChange, onReset }) {
   const [draft, setDraft] = useState(effective);
   const [error, setError] = useState(false);
 
-  // Keep the text field in sync when the color changes elsewhere (picker, reset).
+  // Keep the text field in sync when the color changes elsewhere (picker, reset),
+  // but never rewrite what the user is typing if it already means this color.
   useEffect(() => {
-    setDraft(effective);
+    setDraft((current) => (normalizeHex(current) === effective ? current : effective));
     setError(false);
   }, [effective]);
 
   const label = ROW_COLOR_LABELS[color];
 
+  // Only a full 6-digit code is applied while typing, so deleting characters
+  // never gets "corrected" mid-edit (e.g. #abc expanding to #aabbcc).
+  const isFullHex = (text) => /^#?[0-9a-f]{6}$/i.test(text.trim());
+  // Partial input is fine while typing; only flag characters that can never be valid.
+  const isPossibleHex = (text) => /^#?[0-9a-f]{0,6}$/i.test(text.trim());
+
   const handleText = (event) => {
     const text = event.target.value;
     setDraft(text);
-    const hex = normalizeHex(text);
-    if (hex) {
-      setError(false);
-      if (hex !== effective) onChange(color, hex);
-    } else {
-      setError(true);
+    setError(!isPossibleHex(text));
+    if (isFullHex(text)) {
+      const hex = normalizeHex(text);
+      if (hex && hex !== effective) onChange(color, hex);
     }
   };
 
-  const handleBlur = () => {
-    // Drop an invalid draft and show the color that is actually applied.
-    if (!normalizeHex(draft)) {
+  // On blur or Enter, accept a short #RGB code too; otherwise go back to the applied color.
+  const commit = () => {
+    const hex = normalizeHex(draft);
+    if (hex) {
+      if (hex !== effective) onChange(color, hex);
+      setDraft(hex);
+    } else {
       setDraft(effective);
-      setError(false);
     }
+    setError(false);
   };
 
   return (
@@ -78,7 +87,8 @@ function RowColorField({ color, value, onChange, onReset }) {
           size="small"
           value={draft}
           onChange={handleText}
-          onBlur={handleBlur}
+          onBlur={commit}
+          onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); commit(); } }}
           error={error}
           helperText={error ? 'Use #RGB or #RRGGBB' : ' '}
           inputProps={{
@@ -108,24 +118,39 @@ function RowColorField({ color, value, onChange, onReset }) {
 }
 
 const SettingsDialog = ({ open, onClose, settings, onSettingsChange }) => {
-  const rowColors = { ...defaultRowColors, ...(settings.rowColors || {}) };
+  // Edits are kept in a draft and only applied when the user taps Save.
+  const [draft, setDraft] = useState(settings);
+
+  // Start each visit from the saved settings, discarding any unsaved edits.
+  useEffect(() => {
+    if (open) setDraft(settings);
+  }, [open, settings]);
+
+  const rowColors = { ...defaultRowColors, ...(draft.rowColors || {}) };
   const hasCustomColors = ROW_COLORS.some((c) => normalizeHex(rowColors[c]));
+  const isDirty = JSON.stringify(draft) !== JSON.stringify(settings);
 
   const handleToggle = (event) => {
-    onSettingsChange({ ...settings, [event.target.name]: event.target.checked });
+    const { name, checked } = event.target;
+    setDraft((d) => ({ ...d, [name]: checked }));
   };
 
   const setRowColor = (color, hex) => {
     if (!hex) return;
-    onSettingsChange({ ...settings, rowColors: { ...rowColors, [color]: hex } });
+    setDraft((d) => ({ ...d, rowColors: { ...defaultRowColors, ...(d.rowColors || {}), [color]: hex } }));
   };
 
   const resetRowColor = (color) => {
-    onSettingsChange({ ...settings, rowColors: { ...rowColors, [color]: null } });
+    setDraft((d) => ({ ...d, rowColors: { ...defaultRowColors, ...(d.rowColors || {}), [color]: null } }));
   };
 
   const resetAllColors = () => {
-    onSettingsChange({ ...settings, rowColors: { ...defaultRowColors } });
+    setDraft((d) => ({ ...d, rowColors: { ...defaultRowColors } }));
+  };
+
+  const handleSave = () => {
+    onSettingsChange(draft);
+    onClose();
   };
 
   return (
@@ -137,7 +162,7 @@ const SettingsDialog = ({ open, onClose, settings, onSettingsChange }) => {
             <FormControlLabel
               control={
                 <Switch
-                  checked={settings.is67RuleEnabled}
+                  checked={draft.is67RuleEnabled}
                   onChange={handleToggle}
                   name="is67RuleEnabled"
                   color="primary"
@@ -184,7 +209,10 @@ const SettingsDialog = ({ open, onClose, settings, onSettingsChange }) => {
       </DialogContent>
       <DialogActions>
         <Button onClick={onClose} color="primary">
-          Close
+          Cancel
+        </Button>
+        <Button onClick={handleSave} color="primary" variant="contained" disabled={!isDirty}>
+          Save
         </Button>
       </DialogActions>
     </Dialog>

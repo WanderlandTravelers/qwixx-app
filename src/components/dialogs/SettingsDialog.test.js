@@ -21,14 +21,16 @@ describe('SettingsDialog', () => {
     expect(switchControl.checked).toBe(true);
   });
 
-  it('calls onSettingsChange when the switch is toggled', () => {
+  it('saves the switch only when Save is tapped', () => {
     const settings = { is67RuleEnabled: false };
     const onSettingsChange = jest.fn();
-    const { getByRole } = render(
+    const { getByRole, getByText } = render(
       <SettingsDialog open={true} onClose={() => {}} settings={settings} onSettingsChange={onSettingsChange} />
     );
     const switchControl = getByRole('checkbox');
     fireEvent.click(switchControl);
+    expect(onSettingsChange).not.toHaveBeenCalled();
+    fireEvent.click(getByText('Save'));
     expect(onSettingsChange).toHaveBeenCalledWith({ is67RuleEnabled: true });
   });
 });
@@ -53,9 +55,14 @@ describe('SettingsDialog row colors', () => {
     expect(getByTestId('color-picker-blue').value).toBe('#1976d2');
   });
 
-  it('applies a valid hex typed without # and in short form', () => {
-    const { getByTestId, onSettingsChange } = renderDialog(baseSettings);
-    fireEvent.change(getByTestId('color-hex-red'), { target: { value: 'F0A' } });
+  it('expands a short hex only when the field is left, then saves', () => {
+    const { getByTestId, getByText, onSettingsChange } = renderDialog(baseSettings);
+    const field = getByTestId('color-hex-red');
+    fireEvent.change(field, { target: { value: 'F0A' } });
+    expect(field.value).toBe('F0A');
+    fireEvent.blur(field);
+    expect(field.value).toBe('#ff00aa');
+    fireEvent.click(getByText('Save'));
     expect(onSettingsChange).toHaveBeenCalledWith({
       ...baseSettings,
       rowColors: { ...baseSettings.rowColors, red: '#ff00aa' },
@@ -64,15 +71,40 @@ describe('SettingsDialog row colors', () => {
 
   it('rejects an invalid hex and shows an error', () => {
     const { getByTestId, getByText, onSettingsChange } = renderDialog(baseSettings);
-    fireEvent.change(getByTestId('color-hex-green'), { target: { value: '#12345' } });
+    fireEvent.change(getByTestId('color-hex-green'), { target: { value: '#12345g' } });
     expect(onSettingsChange).not.toHaveBeenCalled();
     expect(getByText('Use #RGB or #RRGGBB')).toBeInTheDocument();
     expect(getByTestId('color-hex-green')).toHaveAttribute('aria-invalid', 'true');
   });
 
-  it('applies a color from the native picker', () => {
+  it('lets you delete characters without rewriting the field', () => {
     const { getByTestId, onSettingsChange } = renderDialog(baseSettings);
+    const field = getByTestId('color-hex-red');
+    ['#d32f2', '#d32f', '#d32', '#d3', '#d', '#', ''].forEach((value) => {
+      fireEvent.change(field, { target: { value } });
+      expect(field.value).toBe(value);
+    });
+    expect(field).not.toHaveAttribute('aria-invalid', 'true');
+    expect(onSettingsChange).not.toHaveBeenCalled();
+  });
+
+  it('discards changes on Cancel', () => {
+    const onClose = jest.fn();
+    const onSettingsChange = jest.fn();
+    const { getByTestId, getByText } = render(
+      <SettingsDialog open={true} onClose={onClose} settings={baseSettings} onSettingsChange={onSettingsChange} />
+    );
+    fireEvent.change(getByTestId('color-hex-red'), { target: { value: '#000080' } });
+    fireEvent.click(getByText('Cancel'));
+    expect(onClose).toHaveBeenCalled();
+    expect(onSettingsChange).not.toHaveBeenCalled();
+  });
+
+  it('applies a color from the native picker on Save', () => {
+    const { getByTestId, getByText, onSettingsChange } = renderDialog(baseSettings);
     fireEvent.change(getByTestId('color-picker-yellow'), { target: { value: '#00ff00' } });
+    expect(onSettingsChange).not.toHaveBeenCalled();
+    fireEvent.click(getByText('Save'));
     expect(onSettingsChange).toHaveBeenCalledWith({
       ...baseSettings,
       rowColors: { ...baseSettings.rowColors, yellow: '#00ff00' },
@@ -83,11 +115,13 @@ describe('SettingsDialog row colors', () => {
     const custom = { ...baseSettings, rowColors: { red: '#111111', yellow: null, green: '#222222', blue: null } };
     const { getByLabelText, getByText, onSettingsChange } = renderDialog(custom);
     fireEvent.click(getByLabelText('Reset Red row color'));
+    fireEvent.click(getByText('Save'));
     expect(onSettingsChange).toHaveBeenLastCalledWith({
       ...custom,
       rowColors: { ...custom.rowColors, red: null },
     });
     fireEvent.click(getByText('Reset all colors'));
+    fireEvent.click(getByText('Save'));
     expect(onSettingsChange).toHaveBeenLastCalledWith({
       ...custom,
       rowColors: { red: null, yellow: null, green: null, blue: null },
